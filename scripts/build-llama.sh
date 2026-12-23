@@ -67,6 +67,11 @@ if [[ ! -d "$SRC/.git" ]]; then
   git clone --depth 1 --branch "$LLAMA_TAG" "$LLAMA_REPO" "$SRC"
 fi
 
+# llama.cpp derives the web UI asset version from the git commit count, which is
+# 1 in a shallow clone ("b1"); it then falls back to the "latest" assets, whose
+# layout may not match this tag and fails the build. Pin them to the tag.
+export HF_UI_VERSION="${HF_UI_VERSION:-$LLAMA_TAG}"
+
 BUILD="$SRC/build-$TRIPLE"
 cmake -S "$SRC" -B "$BUILD" \
   -DCMAKE_BUILD_TYPE=Release \
