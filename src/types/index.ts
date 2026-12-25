@@ -937,6 +937,9 @@ export const DEFAULT_EXPORT_STYLE: ExportStyleConfig = {
 export interface ExportAuthor {
   name: string;
   affiliations: string[];
+  /** Printed by Typst templates only (`title.typ`, e.g. the ACM format). */
+  location?: string;
+  email?: string;
 }
 
 export interface ExportTitlePage {

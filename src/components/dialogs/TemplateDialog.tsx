@@ -33,8 +33,8 @@ const ITEMS: TemplateItem[] = [
     kind: "sample",
     name: { en: "CHI / UIST paper (two-column)", ja: "CHI / UIST 論文（2カラム）" },
     description: {
-      en: "A two-page sample paper in the ACM conference style with a teaser figure, a chart, a table, an equation and references. Rendered from notes, image, table and paper nodes.",
-      ja: "ACM カンファレンス形式の2ページのサンプル論文。ティザー画像・グラフ・表・数式・参考文献を含み、ノート／画像／テーブル／論文ノードからレンダリングされます。",
+      en: "A two-page sample paper in the ACM conference style with a teaser figure, a chart, a table, an equation and references. Rendered from title, note, image, table and paper nodes.",
+      ja: "ACM カンファレンス形式の2ページのサンプル論文。ティザー画像・グラフ・表・数式・参考文献を含み、タイトル／ノート／画像／テーブル／論文ノードからレンダリングされます。",
     },
     pages: [sampleDoublePage1, sampleDoublePage2],
   },
@@ -43,8 +43,8 @@ const ITEMS: TemplateItem[] = [
     kind: "template",
     name: { en: "CHI / UIST two-column", ja: "CHI / UIST 2カラム" },
     description: {
-      en: "Blank ACM two-column paper (camera-ready layout): a note with the template skeleton connected to render and export nodes.",
-      ja: "ACM 2カラム（カメラレディ形式）の空のひな形。テンプレート設定済みのノートが Render / Export ノードに接続されています。",
+      en: "Blank ACM two-column paper (camera-ready layout): a title node (title, authors) and a note with the template skeleton, connected to render and export nodes.",
+      ja: "ACM 2カラム（カメラレディ形式）の空のひな形。タイトルノード（題名・著者）とテンプレート設定済みのノートが Render / Export ノードに接続されています。",
     },
     pages: [acmDoublePage],
   },

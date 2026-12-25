@@ -16,7 +16,8 @@ type GraphState = ReturnType<typeof useGraphStore.getState>;
 
 /**
  * Everything on the canvas that changes this render's output: the connected
- * Notes (content + reading order, which follows their position) and the render
+ * Notes (content + reading order, which follows their position), the connected
+ * Title node (title + authors) and the render
  * node's own settings. Other referenced nodes (papers, images, tables) are
  * fingerprinted by the backend cache on each run.
  */
@@ -32,7 +33,12 @@ function renderInputSignature(s: GraphState, renderId: string): string {
       parts.push(`self:${String(n.data?.metadata ?? "")}`);
       continue;
     }
-    if (!connected.has(n.id) || n.data?.node_type !== "user_doc") continue;
+    if (!connected.has(n.id)) continue;
+    if (n.data?.node_type === "title") {
+      parts.push(`${n.id}@${Math.round(n.position.y)}:${String(n.data?.title ?? "")}:${String(n.data?.metadata ?? "")}`);
+      continue;
+    }
+    if (n.data?.node_type !== "user_doc") continue;
     parts.push(
       `${n.id}@${Math.round(n.position.y)},${Math.round(n.position.x)}:${String(n.data?.content ?? "")}`,
     );

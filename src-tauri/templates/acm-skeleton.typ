@@ -1,8 +1,8 @@
 // CHI / UIST style paper (ACM template).
 // format: "double" = two-column proceedings layout, "single" = single-column manuscript for review.
 #import "acm.typ": acm
-
-#let title = [Paper Title]
+// Title, subtitle and authors are edited in the Title node connected to the render node.
+#import "title.typ": title, subtitle, authors
 
 #let abstract = [
   Summarize the problem, your approach, and the main findings in about 150 words.
@@ -11,10 +11,8 @@
 #show: acm.with(
   format: "double",
   title: title,
-  authors: (
-    (name: "First Author", affiliation: "Affiliation", location: "City, Country", email: "first@example.org"),
-    (name: "Second Author", affiliation: "Affiliation", location: "City, Country", email: "second@example.org"),
-  ),
+  subtitle: subtitle,
+  authors: authors,
   abstract: abstract,
   ccs: [*Human-centered computing* → Human computer interaction (HCI).],
   keywords: ("keyword one", "keyword two", "keyword three"),

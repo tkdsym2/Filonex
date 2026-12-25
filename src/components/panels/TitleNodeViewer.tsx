@@ -21,6 +21,8 @@ function parseMeta(node: NodeData): TitleNodeMeta {
       authors: (m?.authors ?? []).map((a: ExportAuthor) => ({
         name: a.name ?? "",
         affiliations: Array.isArray(a.affiliations) ? a.affiliations : [],
+        location: a.location ?? "",
+        email: a.email ?? "",
       })),
     };
   } catch {
@@ -92,10 +94,10 @@ export function TitleNodeViewer({ node }: TitleNodeViewerProps) {
     [meta, saveMeta],
   );
 
-  const handleAuthorNameChange = useCallback(
-    (index: number, value: string) => {
+  const handleAuthorFieldChange = useCallback(
+    (index: number, field: "name" | "location" | "email", value: string) => {
       const newAuthors = [...meta.authors];
-      newAuthors[index] = { ...newAuthors[index], name: value };
+      newAuthors[index] = { ...newAuthors[index], [field]: value };
       const updated = { ...meta, authors: newAuthors };
       setMeta(updated);
       saveMeta(updated);
@@ -154,7 +156,7 @@ export function TitleNodeViewer({ node }: TitleNodeViewerProps) {
         </div>
       )}
 
-      {/* Document title (printed on the exported PDF's title page) */}
+      {/* Document title (printed on the exported PDF's title page, or by a Typst template through title.typ) */}
       <div style={sectionStyle}>
         <label style={labelStyle}>Document Title</label>
         <input
@@ -197,7 +199,7 @@ export function TitleNodeViewer({ node }: TitleNodeViewerProps) {
                 <input
                   type="text"
                   value={author.name}
-                  onChange={(e) => handleAuthorNameChange(aIdx, e.target.value)}
+                  onChange={(e) => handleAuthorFieldChange(aIdx, "name", e.target.value)}
                   style={authorNameInputStyle}
                   placeholder="Author name"
                 />
@@ -236,6 +238,16 @@ export function TitleNodeViewer({ node }: TitleNodeViewerProps) {
                 >
                   + Affiliation
                 </button>
+                {(["location", "email"] as const).map((field) => (
+                  <input
+                    key={field}
+                    type="text"
+                    value={author[field] ?? ""}
+                    onChange={(e) => handleAuthorFieldChange(aIdx, field, e.target.value)}
+                    style={affiliationInputStyle}
+                    placeholder={field === "location" ? "City, Country (Typst templates only)" : "Email (Typst templates only)"}
+                  />
+                ))}
               </div>
             </div>
           </div>

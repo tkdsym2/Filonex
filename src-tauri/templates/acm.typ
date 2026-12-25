@@ -8,13 +8,18 @@
 // Usage, at the top of the first Note connected to a render node:
 //
 //   #import "acm.typ": acm
+//   #import "title.typ": title, authors   // from the Title node connected to the render node
 //   #show: acm.with(
 //     format: "double",
-//     title: [My Paper],
-//     authors: ((name: "A. Author", affiliation: "Univ.", location: "City, Country", email: "a@example.org"),),
+//     title: title,
+//     authors: authors,
 //     abstract: [...],
 //     keywords: ("one", "two"),
 //   )
+//
+// Title and authors can also be written by hand:
+//   title: [My Paper],
+//   authors: ((name: "A. Author", affiliation: "Univ.", location: "City, Country", email: "a@example.org"),),
 //
 // Always check the venue's current call for papers before submitting.
 
@@ -35,12 +40,16 @@
   } else { names.slice(0, -1).join(", ") + ", and " + names.at(-1) }
 }
 
+// The given fields of an author as a flat array of lines (missing ones skipped).
+#let _author-lines(author, ..keys) = keys.pos().map(k => author.at(k, default: none)).flatten().filter(v => v != none)
+
 #let acm(
   // "double" = two-column proceedings, "single" = single-column manuscript.
   format: "double",
   title: [Paper Title],
   subtitle: none,
   // Array of dictionaries: (name:, affiliation:, location:, email:) — all but `name` optional.
+  // A field may be an array of strings (e.g. several affiliations).
   authors: (),
   abstract: none,
   // CCS concepts as content, e.g. [• *Human-centered computing* → Interactive systems and tools.]
@@ -203,9 +212,7 @@
           ..shown-authors.map(a => {
             text(size: 12pt, a.name)
             set text(size: 10pt)
-            for key in ("affiliation", "location", "email") {
-              if key in a and a.at(key) != none { linebreak(); a.at(key) }
-            }
+            for line in _author-lines(a, "affiliation", "location", "email") { linebreak(); line }
           }),
         )
       }
@@ -242,7 +249,7 @@
       v(1.1em)
       for a in shown-authors {
         text(font: _sans, size: 10pt, upper(a.name))
-        let rest = ("affiliation", "location").filter(k => k in a and a.at(k) != none).map(k => a.at(k))
+        let rest = _author-lines(a, "affiliation", "location")
         if rest.len() > 0 [, #rest.join(", ")]
         parbreak()
       }

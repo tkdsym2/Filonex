@@ -10,6 +10,7 @@ import { MentionPopover, type MentionItem } from "./MentionPopover";
 import { MarkdownPreview } from "./MarkdownPreview";
 import type { NodeData, EdgeData, PaperGroupMetadata } from "../../types";
 import { isImeComposing } from "../../lib/keyboard";
+import { tokenizeTypst, TYPST_TOKEN_STYLE } from "../../lib/typstHighlight";
 
 type EditorMode = "write" | "preview";
 
@@ -38,7 +39,7 @@ interface NoteEditorWithPullProps {
 
 /**
  * A textarea with slash commands (/import), @ Mention autocomplete,
- * and Markdown preview toggle.
+ * Typst syntax highlighting and Markdown preview toggle.
  *
  * Works in both the main window (reads graphStore) and detached windows
  * (falls back to fetching nodes/edges from the backend).
@@ -55,24 +56,19 @@ export function NoteEditorWithPull({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [editorMode, setEditorMode] = useState<EditorMode>("write");
 
-  // Auto-resize textarea to fit content on every value change + mount
-  const adjustHeight = useCallback(() => {
-    const ta = textareaRef.current;
-    if (!ta) return;
-    // Reset to auto so scrollHeight reflects true content height
-    ta.style.height = "auto";
-    ta.style.height = Math.max(ta.scrollHeight, 200) + "px";
-  }, []);
-
-  // Run on value change
-  useEffect(() => {
-    adjustHeight();
-  }, [value, adjustHeight]);
-
-  // Also run once on mount (after DOM paint) for pre-existing content
-  useEffect(() => {
-    requestAnimationFrame(adjustHeight);
-  }, [adjustHeight]);
+  // The mirror holds the same text in the same box as the textarea laid over it:
+  // it gives the editor its height and, for Typst, shows the highlighted source.
+  const mirrorRef = useRef<HTMLDivElement>(null);
+  const isTypst = format === "typst";
+  const highlighted = useMemo(
+    () =>
+      isTypst
+        ? tokenizeTypst(value).map((tok, i) => (
+            <span key={i} style={TYPST_TOKEN_STYLE[tok.kind]}>{tok.text}</span>
+          ))
+        : value,
+    [isTypst, value],
+  );
 
   // Find bar state (Cmd+F / Ctrl+F)
   const [findOpen, setFindOpen] = useState(false);
@@ -103,13 +99,8 @@ export function NoteEditorWithPull({
     const matchPos = matches[safeIndex];
     textarea.focus();
     textarea.setSelectionRange(matchPos, matchPos + queryLen);
-    const textBefore = value.substring(0, matchPos);
-    const lineNumber = textBefore.split("\n").length;
-    const computedFontSize = style?.fontSize ?? 13;
-    const lineHeight = (typeof computedFontSize === "number" ? computedFontSize : 13) * 1.6;
-    const desiredScroll = Math.max(0, (lineNumber - 3) * lineHeight);
-    textarea.scrollTop = desiredScroll;
-  }, [value, style?.fontSize]);
+    if (mirrorRef.current) scrollToOffset(mirrorRef.current, matchPos);
+  }, []);
 
   useEffect(() => {
     if (findOpen && findMatches.length > 0) {
@@ -722,6 +713,21 @@ export function NoteEditorWithPull({
             </div>
           )}
           <div style={{ position: "relative" }}>
+            <div
+              ref={mirrorRef}
+              aria-hidden
+              style={{
+                ...style,
+                ...editorTextStyle,
+                minHeight: 200,
+                // Markdown is shown by the textarea itself; here it only sets the height.
+                ...(isTypst ? null : { visibility: "hidden" }),
+              }}
+            >
+              {highlighted}
+              {/* Gives a trailing empty line its height */}
+              {"\u200b"}
+            </div>
             <textarea
               ref={textareaRef}
               value={value}
@@ -735,15 +741,19 @@ export function NoteEditorWithPull({
               }}
               onBlur={() => setShowSlashHint(false)}
               placeholder={placeholder}
+              spellCheck={isTypst ? false : undefined}
+              className={isTypst ? "typst-source" : undefined}
               style={{
                 ...style,
+                ...editorTextStyle,
+                position: "absolute",
+                inset: 0,
                 width: "100%",
-                boxSizing: "border-box",
-                overflow: "hidden",
+                height: "100%",
+                minHeight: 0,
                 resize: "none",
-                minHeight: 200,
-                height: "auto",
-                flex: "none",
+                background: "transparent",
+                ...(isTypst ? { color: "transparent", caretColor: "#111827" } : null),
               }}
             />
             {/* Empty-line slash hint overlay */}
@@ -891,6 +901,50 @@ export function NoteEditorWithPull({
       )}
     </div>
   );
+}
+
+/** Text layout shared by the textarea and its mirror: every glyph must land on
+ *  the same spot in both. */
+const editorTextStyle: React.CSSProperties = {
+  margin: 0,
+  boxSizing: "border-box",
+  overflow: "hidden",
+  whiteSpace: "pre-wrap",
+  overflowWrap: "break-word",
+  wordBreak: "normal",
+  letterSpacing: "normal",
+  tabSize: 4,
+  textAlign: "left",
+  fontWeight: 400,
+  fontKerning: "none",
+  fontVariantLigatures: "none",
+};
+
+/** Scroll the panel so the character at `offset` of the mirrored text is visible. */
+function scrollToOffset(mirror: HTMLElement, offset: number) {
+  const walker = document.createTreeWalker(mirror, NodeFilter.SHOW_TEXT);
+  let rest = offset;
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const length = n.textContent?.length ?? 0;
+    if (rest >= length) {
+      rest -= length;
+      continue;
+    }
+    const range = document.createRange();
+    range.setStart(n, rest);
+    range.setEnd(n, rest + 1);
+    const target = range.getBoundingClientRect();
+    let scroller = mirror.parentElement;
+    while (scroller && !(scroller.scrollHeight > scroller.clientHeight && /auto|scroll/.test(getComputedStyle(scroller).overflowY))) {
+      scroller = scroller.parentElement;
+    }
+    if (!scroller) return;
+    const view = scroller.getBoundingClientRect();
+    if (target.top < view.top || target.bottom > view.bottom) {
+      scroller.scrollTop += target.top - view.top - view.height / 3;
+    }
+    return;
+  }
 }
 
 const modeToggleBarStyle: React.CSSProperties = {

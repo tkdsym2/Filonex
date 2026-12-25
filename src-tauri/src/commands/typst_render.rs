@@ -155,6 +155,80 @@ fn cite_markup(key: &str) -> String {
     format!("#cite(label(\"{escaped}\"));")
 }
 
+/// Plain text → Typst markup that prints it literally. Stricter than
+/// `escape_typst`: the text may stand at the start of a content block, where
+/// `=`, `-`, `1.` or `//` would be syntax. Quotes stay unescaped so they are
+/// typeset as smart quotes.
+fn literal_markup(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 8);
+    for ch in s.split_whitespace().collect::<Vec<_>>().join(" ").chars() {
+        if ch.is_ascii_punctuation() && !matches!(ch, '\'' | '"') {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+/// Plain text → Typst string literal.
+fn string_literal(s: &str) -> String {
+    let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// `title.typ`: the connected Title node as Typst bindings, so a Note can
+/// `#import "title.typ": title, subtitle, authors` and hand them to a template.
+/// Always generated (with placeholders when no Title node is connected), so
+/// disconnecting the node does not break the import.
+///
+/// Authors are dictionaries `(name:, affiliation: (..,), location:, email:)`;
+/// empty fields are omitted.
+fn title_module(title_node: Option<&NodeData>) -> String {
+    let meta: serde_json::Value = title_node
+        .and_then(|n| n.metadata.as_deref())
+        .and_then(|m| serde_json::from_str(m).ok())
+        .unwrap_or_default();
+    let text = |v: &serde_json::Value| v.as_str().unwrap_or_default().trim().to_string();
+
+    let title = title_node.map(|n| n.title.trim()).filter(|t| !t.is_empty()).unwrap_or("Paper Title");
+    let subtitle = match text(&meta["subtitle"]) {
+        s if s.is_empty() => "none".to_string(),
+        s => format!("[{}]", literal_markup(&s)),
+    };
+
+    let mut authors = String::new();
+    for author in meta["authors"].as_array().into_iter().flatten() {
+        let name = text(&author["name"]);
+        if name.is_empty() {
+            continue;
+        }
+        let mut fields = format!("name: {}", string_literal(&name));
+        let affiliations: String = author["affiliations"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(text)
+            .filter(|a| !a.is_empty())
+            .map(|a| format!("{}, ", string_literal(&a)))
+            .collect();
+        if !affiliations.is_empty() {
+            fields.push_str(&format!(", affiliation: ({affiliations})"));
+        }
+        for key in ["location", "email"] {
+            let value = text(&author[key]);
+            if !value.is_empty() {
+                fields.push_str(&format!(", {key}: {}", string_literal(&value)));
+            }
+        }
+        authors.push_str(&format!("  ({fields}),\n"));
+    }
+
+    format!(
+        "#let title = [{}]\n#let subtitle = {subtitle}\n#let authors = (\n{authors})\n",
+        literal_markup(title)
+    )
+}
+
 /// Assemble a full Typst document from ordered Note nodes.
 ///
 /// Side effects: copies referenced images and writes `refs.bib` into `work_dir`,
@@ -163,6 +237,7 @@ pub(crate) fn assemble_typst_source(
     conn: &Connection,
     all_nodes: &[NodeData],
     notes: &[NodeData],
+    title_node: Option<&NodeData>,
     work_dir: &Path,
     citation_style: &str,
 ) -> Result<String, String> {
@@ -174,6 +249,8 @@ pub(crate) fn assemble_typst_source(
 
     // Bundled templates (`#import "acm.typ": acm`) live next to the images.
     super::templates::write_bundled_templates(work_dir)?;
+    std::fs::write(work_dir.join("title.typ"), title_module(title_node))
+        .map_err(|e| format!("Failed to write title data: {e}"))?;
 
     let mut body = String::new();
     body.push_str(PREAMBLE);
@@ -256,17 +333,26 @@ pub(crate) fn assemble_typst_source(
 /// direction), ordered top-to-bottom then left-to-right for a stable reading
 /// order on the canvas.
 pub(crate) fn connected_notes(conn: &Connection, node_id: &str) -> Result<Vec<NodeData>, String> {
+    connected_nodes(conn, node_id, "user_doc")
+}
+
+/// The Title node connected to `node_id` (the topmost one if there are several).
+pub(crate) fn connected_title(conn: &Connection, node_id: &str) -> Result<Option<NodeData>, String> {
+    Ok(connected_nodes(conn, node_id, "title")?.into_iter().next())
+}
+
+fn connected_nodes(conn: &Connection, node_id: &str, node_type: &str) -> Result<Vec<NodeData>, String> {
     let query = format!(
         "SELECT {NODE_COLUMNS} FROM nodes WHERE id IN (
             SELECT source_node_id FROM edges WHERE target_node_id = ?1
             UNION
             SELECT target_node_id FROM edges WHERE source_node_id = ?1
-        ) AND node_type = 'user_doc' AND status = 'active'
+        ) AND node_type = ?2 AND status = 'active'
         ORDER BY position_y, position_x"
     );
     let mut stmt = conn.prepare(&query).map_err(|e| e.to_string())?;
     let notes = stmt
-        .query_map([node_id], node_from_row)
+        .query_map([node_id, node_type], node_from_row)
         .map_err(|e| e.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
@@ -321,10 +407,13 @@ fn render_inputs_key(
     conn: &Connection,
     citation_style: &str,
     notes: &[NodeData],
+    title_node: Option<&NodeData>,
     all_nodes: &[NodeData],
 ) -> u64 {
     let mut h = DefaultHasher::new();
     citation_style.hash(&mut h);
+    // Which Title node is connected (its text is hashed with `all_nodes`).
+    title_node.map(|n| &n.id).hash(&mut h);
     for n in notes {
         n.id.hash(&mut h);
         n.content.hash(&mut h);
@@ -391,6 +480,7 @@ pub(crate) fn render_preview_blocking(db: &Database, render_node_id: &str) -> Re
 
     let citation_style = citation_style_of(&render_node);
     let notes = connected_notes(&conn, render_node_id)?;
+    let title_node = connected_title(&conn, render_node_id)?;
     let note_count = notes.len();
 
     let work_dir = std::env::temp_dir()
@@ -410,7 +500,7 @@ pub(crate) fn render_preview_blocking(db: &Database, render_node_id: &str) -> Re
     }
 
     let all_nodes = all_active_nodes(&conn, &render_node.layer_id)?;
-    let key = render_inputs_key(&conn, &citation_style, &notes, &all_nodes);
+    let key = render_inputs_key(&conn, &citation_style, &notes, title_node.as_ref(), &all_nodes);
     if let Some(hit) = RENDER_CACHE.lock().unwrap_or_else(|e| e.into_inner()).get(render_node_id) {
         let files_exist = hit.result.pages.iter().chain(&hit.result.svg_pages).all(|p| Path::new(p).exists());
         if hit.key == key && files_exist {
@@ -422,7 +512,8 @@ pub(crate) fn render_preview_blocking(db: &Database, render_node_id: &str) -> Re
     let _ = std::fs::remove_dir_all(&work_dir);
     std::fs::create_dir_all(&work_dir).map_err(|e| e.to_string())?;
 
-    let source = assemble_typst_source(&conn, &all_nodes, &notes, &work_dir, &citation_style)?;
+    let source =
+        assemble_typst_source(&conn, &all_nodes, &notes, title_node.as_ref(), &work_dir, &citation_style)?;
     drop(conn); // release the DB lock before the (heavier) Typst compile
 
     let rendered = typst_engine::compile_to_previews(source, Some(&work_dir), PREVIEW_PIXEL_PER_PT)?;
@@ -532,7 +623,11 @@ fn export_pdf_blocking(
         // Flatten notes across render nodes, dedup by id while preserving order.
         let mut seen: HashSet<String> = HashSet::new();
         let mut notes: Vec<NodeData> = Vec::new();
+        let mut title_node: Option<NodeData> = None;
         for rn in &render_nodes {
+            if title_node.is_none() {
+                title_node = connected_title(&conn, &rn.id)?;
+            }
             for note in connected_notes(&conn, &rn.id)? {
                 if seen.insert(note.id.clone()) {
                     notes.push(note);
@@ -552,7 +647,8 @@ fn export_pdf_blocking(
         std::fs::create_dir_all(&work_dir).map_err(|e| e.to_string())?;
 
         emit("references", 55, "Translating references...");
-        let source = assemble_typst_source(&conn, &all_nodes, &notes, &work_dir, &citation_style)?;
+        let source =
+            assemble_typst_source(&conn, &all_nodes, &notes, title_node.as_ref(), &work_dir, &citation_style)?;
         (source, work_dir)
     };
 
@@ -590,6 +686,14 @@ mod tests {
         let pdf = typst_engine::compile_to_pdf(format!("{PREAMBLE}{src}"), Some(&dir));
         let _ = std::fs::remove_dir_all(&dir);
         assert!(pdf.unwrap().starts_with(b"%PDF"));
+    }
+
+    #[test]
+    fn title_text_is_literal() {
+        assert_eq!(literal_markup("= A  #b\n[c]"), "\\= A \\#b \\[c\\]");
+        assert_eq!(string_literal("a\"b\\"), "\"a\\\"b\\\\\"");
+        let empty = title_module(None);
+        assert!(empty.contains("[Paper Title]") && empty.contains("#let subtitle = none"));
     }
 
     #[test]
