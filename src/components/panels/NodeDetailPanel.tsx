@@ -85,44 +85,46 @@ export function NodeDetailPanel({
           </div>
         )}
       </div>
-      {node.node_type === "core" && (
-        <CoreEditor node={node} onUpdate={updateNodeContent} detached={detached} />
-      )}
-      {node.node_type === "paper" && <PaperViewer node={node} detached={detached} />}
-      {node.node_type === "user_doc" && (
-        <UserDocEditor node={node} onUpdate={updateNodeContent} onCreateLayerFromNode={detached ? undefined : onCreateLayerFromNode} detached={detached} />
-      )}
-      {node.node_type === "agent_proposal" && <GhostViewer node={node} onCreateLayerFromNode={detached ? undefined : onCreateLayerFromNode} detached={detached} />}
-      {node.node_type === "image" && (
-        <>
-          <ImageViewer node={node} onCreateLayerFromNode={detached ? undefined : onCreateLayerFromNode} detached={detached} />
-          <CommentSection nodeId={node.id} layerId={node.layer_id} />
-        </>
-      )}
-      {node.node_type === "agent" && (
-        <AgentNodeViewer nodeId={node.id} layerId={node.layer_id} />
-      )}
-      {node.node_type === "paper_group" && (
-        <PaperGroupViewer node={node} />
-      )}
-      {node.node_type === "export" && (
-        <ExportNodeViewer node={node} />
-      )}
-      {node.node_type === "compare" && (
-        <CompareNodeViewer node={node} />
-      )}
-      {node.node_type === "title" && (
-        <TitleNodeViewer node={node} />
-      )}
-      {node.node_type === "table" && (
-        <TableNodeViewer node={node} />
-      )}
-      {node.node_type === "render" && (
-        <RenderNodeViewer node={node} />
-      )}
-      {node.node_type === "translate" && (
-        <TranslateNodeViewer node={node} />
-      )}
+      <div style={panelBodyStyle}>
+        {node.node_type === "core" && (
+          <CoreEditor node={node} onUpdate={updateNodeContent} detached={detached} />
+        )}
+        {node.node_type === "paper" && <PaperViewer node={node} detached={detached} />}
+        {node.node_type === "user_doc" && (
+          <UserDocEditor node={node} onUpdate={updateNodeContent} onCreateLayerFromNode={detached ? undefined : onCreateLayerFromNode} detached={detached} />
+        )}
+        {node.node_type === "agent_proposal" && <GhostViewer node={node} onCreateLayerFromNode={detached ? undefined : onCreateLayerFromNode} detached={detached} />}
+        {node.node_type === "image" && (
+          <>
+            <ImageViewer node={node} onCreateLayerFromNode={detached ? undefined : onCreateLayerFromNode} detached={detached} />
+            <CommentSection nodeId={node.id} layerId={node.layer_id} />
+          </>
+        )}
+        {node.node_type === "agent" && (
+          <AgentNodeViewer nodeId={node.id} layerId={node.layer_id} />
+        )}
+        {node.node_type === "paper_group" && (
+          <PaperGroupViewer node={node} />
+        )}
+        {node.node_type === "export" && (
+          <ExportNodeViewer node={node} />
+        )}
+        {node.node_type === "compare" && (
+          <CompareNodeViewer node={node} />
+        )}
+        {node.node_type === "title" && (
+          <TitleNodeViewer node={node} />
+        )}
+        {node.node_type === "table" && (
+          <TableNodeViewer node={node} />
+        )}
+        {node.node_type === "render" && (
+          <RenderNodeViewer node={node} />
+        )}
+        {node.node_type === "translate" && (
+          <TranslateNodeViewer node={node} />
+        )}
+      </div>
     </div>
   );
 }
@@ -262,10 +264,7 @@ function CoreEditor({
   };
 
   return (
-    <div style={detached
-      ? { display: "flex", flexDirection: "column" as const, gap: 4 }
-      : { display: "flex", flexDirection: "column" as const, gap: 4, flex: 1, minHeight: 0, overflow: "hidden" }
-    }>
+    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
       {node.display_id && (
         <div style={displayIdRowStyle}>
           <span style={{ fontSize: 13, fontFamily: "monospace", color: "#1e40af" }}>
@@ -397,7 +396,7 @@ function PaperViewer({ node, detached }: { node: NodeData; detached?: boolean })
       : authors.join(", ");
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 4, flex: 1, minHeight: 0, overflowY: "auto" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
       {/* Title — always visible */}
       <div style={{ fontSize: 17, fontWeight: 600, color: "#111827", lineHeight: 1.35, marginBottom: 4 }}>
         {node.title}
@@ -1433,7 +1432,7 @@ function ImageViewer({ node, onCreateLayerFromNode, detached }: { node: NodeData
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 4, flex: 1, minHeight: 0, overflowY: "auto" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
       {node.display_id && (
         <div style={displayIdRowStyle}>
           <span style={{ fontSize: 13, fontFamily: "monospace", color: "#0e7490" }}>
@@ -1549,7 +1548,7 @@ function GhostViewer({ node, onCreateLayerFromNode, detached }: { node: NodeData
   }, [node.id]);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, overflowY: "auto" }}>
+    <div style={{ display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", gap: 6, alignItems: "center", padding: "6px 0" }}>
         <span style={ghostBadgeStyle}>AI Suggested</span>
         <span style={ghostTypeBadgeStyle}>{proposalType}</span>
@@ -1817,10 +1816,7 @@ function UserDocEditor({
   };
 
   return (
-    <div style={detached
-      ? { display: "flex", flexDirection: "column" as const, gap: 4 }
-      : { display: "flex", flexDirection: "column" as const, gap: 4, flex: 1, minHeight: 0, overflow: "hidden" as const }
-    }>
+    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
       {/* Display ID — always visible */}
       <div style={{ paddingBottom: 4, borderBottom: "1px solid #f3f4f6" }}>
         {editingDisplayId ? (
@@ -2311,12 +2307,26 @@ const panelStyle: React.CSSProperties = {
   background: "#ffffff",
   display: "flex",
   flexDirection: "column",
-  padding: 16,
-  overflowY: "auto",
+  padding: "16px 0 0",
+  overflow: "hidden",
   boxSizing: "border-box",
 };
 
+// The panel's scroller. Viewers grow to their natural height in here; only the
+// ones that manage their own scrolling (agent chat, render preview, compare,
+// translate) fill it with flex: 1 / height: 100%.
+const panelBodyStyle: React.CSSProperties = {
+  flex: 1,
+  minHeight: 0,
+  display: "flex",
+  flexDirection: "column",
+  overflowY: "auto",
+  padding: "0 16px 16px",
+};
+
 const headerStyle: React.CSSProperties = {
+  flexShrink: 0,
+  padding: "0 16px",
   display: "flex",
   justifyContent: "space-between",
   alignItems: "center",

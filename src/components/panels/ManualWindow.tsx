@@ -249,7 +249,8 @@ export function ManualWindow() {
           <p>
             Stone/gray node. Used as a title page for PDF export.
             Stores title, subtitle, and authors with affiliations.
-            Connect to an Export node to include as the first page.
+            Connect to an Export node to include as the first page, or to a Render node to use it in
+            Typst notes: <code>#import "title.typ": title, subtitle, authors</code> (the CHI / UIST templates do this).
           </p>
 
 

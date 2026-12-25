@@ -123,6 +123,28 @@ impl<'a> Builder<'a> {
         })
     }
 
+    /// Title node: document title + authors as (name, affiliation, location, email).
+    fn title(&self, title: &str, authors: &[(&str, &str, &str, &str)], pos: (f64, f64)) -> Result<String, String> {
+        let authors: Vec<_> = authors
+            .iter()
+            .map(|(name, affiliation, location, email)| {
+                serde_json::json!({
+                    "name": name, "affiliations": [affiliation], "location": location, "email": email
+                })
+            })
+            .collect();
+        self.node(NodeSpec {
+            node_type: "title",
+            display_id: "title_1",
+            title,
+            content: None,
+            bibtex: None,
+            metadata: Some(serde_json::json!({ "subtitle": "", "authors": authors }).to_string()),
+            pos,
+            size: (280.0, 210.0),
+        })
+    }
+
     /// Render + export node pair (ACM reference style); returns the render node id.
     fn render_and_export(&self, export_title: &str, pos: (f64, f64)) -> Result<String, String> {
         let render = self.node(NodeSpec {
@@ -175,7 +197,7 @@ impl<'a> Builder<'a> {
     }
 }
 
-/// Blank CHI/UIST paper: one Note with the template skeleton → render → export.
+/// Blank CHI/UIST paper: Title node + one Note with the template skeleton → render → export.
 fn build_acm_blank(conn: &Connection, single_column: bool) -> Result<(), String> {
     let skeleton = if single_column {
         ACM_SKELETON
@@ -187,10 +209,19 @@ fn build_acm_blank(conn: &Connection, single_column: bool) -> Result<(), String>
     let b = Builder::new(
         conn,
         "My Research",
-        "# Research Question\n\nDescribe your central research question here.\n\nThe Note on the right holds a CHI / UIST (ACM) paper skeleton. Select the Render node to preview the PDF.",
+        "# Research Question\n\nDescribe your central research question here.\n\nThe Title node on the right holds the paper title and authors, the Note below it a CHI / UIST (ACM) paper skeleton. Select the Render node to preview the PDF.",
     )?;
-    let note = b.note("note_1", "Paper", &skeleton, (420.0, 0.0))?;
+    let title = b.title(
+        "Paper Title",
+        &[
+            ("First Author", "Affiliation", "City, Country", "first@example.org"),
+            ("Second Author", "Affiliation", "City, Country", "second@example.org"),
+        ],
+        (420.0, -130.0),
+    )?;
+    let note = b.note("note_1", "Paper", &skeleton, (420.0, 130.0))?;
     let render = b.render_and_export("Paper", (820.0, -75.0))?;
+    b.edge(&title, &render)?;
     b.edge(&note, &render)?;
     Ok(())
 }
@@ -207,7 +238,7 @@ fn build_chi_uist_sample(conn: &Connection, assets_dir: &Path) -> Result<(), Str
     let b = Builder::new(
         conn,
         "CHI / UIST Sample",
-        "# CHI / UIST sample paper\n\nA two-page, two-column paper in the ACM conference style.\n\n- **note_1**: template setup (title, authors, abstract, teaser figure)\n- **note_2**: body text with citations, a table, a figure and an equation\n- **render_1**: select it to see the rendered PDF\n\nSet `format: \"single\"` in note_1 for the single-column review layout.",
+        "# CHI / UIST sample paper\n\nA two-page, two-column paper in the ACM conference style.\n\n- **title_1**: paper title and authors\n- **note_1**: template setup (abstract, keywords, teaser figure)\n- **note_2**: body text with citations, a table, a figure and an equation\n- **render_1**: select it to see the rendered PDF\n\nSet `format: \"single\"` in note_1 for the single-column review layout.",
     )?;
     let core: String = conn
         .query_row("SELECT id FROM nodes WHERE node_type = 'core'", [], |r| r.get(0))
@@ -215,6 +246,15 @@ fn build_chi_uist_sample(conn: &Connection, assets_dir: &Path) -> Result<(), Str
     conn.execute("UPDATE nodes SET position_x = 40, position_y = -620 WHERE id = ?1", [&core])
         .map_err(|e| e.to_string())?;
 
+    let title = b.title(
+        "ThoughtWeave: Layered Knowledge Graphs for Sensemaking in Literature Reviews",
+        &[
+            ("Aiko Tanaka", "Example University", "Tokyo, Japan", "aiko@example.org"),
+            ("Jordan Lee", "Example Institute of Technology", "Cambridge, MA, USA", "jlee@example.org"),
+            ("María García", "Example Research Lab", "Barcelona, Spain", "maria@example.org"),
+        ],
+        (460.0, -620.0),
+    )?;
     let front = b.note("note_1", "Front matter (template setup)", SAMPLE_FRONT, (460.0, -330.0))?;
     let body = b.note("note_2", "Body", SAMPLE_BODY, (460.0, 60.0))?;
     b.edge(&core, &front)?;
@@ -259,6 +299,7 @@ fn build_chi_uist_sample(conn: &Connection, assets_dir: &Path) -> Result<(), Str
     }
 
     let render = b.render_and_export("ThoughtWeave sample paper", (880.0, -210.0))?;
+    b.edge(&title, &render)?;
     b.edge(&front, &render)?;
     b.edge(&body, &render)?;
     Ok(())
@@ -321,7 +362,9 @@ mod tests {
         std::fs::create_dir_all(&work).unwrap();
         let notes = typst_render::connected_notes(conn, &render_id).unwrap();
         let all = typst_render::all_active_nodes(conn, &layer_id).unwrap();
-        let source = typst_render::assemble_typst_source(conn, &all, &notes, &work, "acm").unwrap();
+        let title = typst_render::connected_title(conn, &render_id).unwrap();
+        assert!(title.is_some(), "templates keep the title and authors in a Title node");
+        let source = typst_render::assemble_typst_source(conn, &all, &notes, title.as_ref(), &work, "acm").unwrap();
         let pages = typst_engine::compile_to_pngs(source, Some(&work), 2.0).expect("template compiles");
         // FILONEX_TEMPLATE_OUT=<dir> keeps the pages for visual inspection.
         if let Ok(out) = std::env::var("FILONEX_TEMPLATE_OUT") {
@@ -399,6 +442,16 @@ mod tests {
             .unwrap();
         let third = typst_render::render_preview_blocking(&db, &render_id).unwrap();
         assert_ne!(third.revision, first.revision);
+
+        // So does editing the Title node, and disconnecting it (which must still compile).
+        let run = |sql: &str| db.conn.lock().unwrap().execute(sql, []).unwrap();
+        run("UPDATE nodes SET title = '= 1. A #title [with] $syntax$ // \"quoted\"' WHERE node_type = 'title'");
+        let retitled = typst_render::render_preview_blocking(&db, &render_id).unwrap();
+        assert_ne!(retitled.revision, third.revision);
+        run("DELETE FROM edges WHERE source_node_id IN (SELECT id FROM nodes WHERE node_type = 'title')");
+        let untitled = typst_render::render_preview_blocking(&db, &render_id).unwrap();
+        assert_ne!(untitled.revision, retitled.revision);
+        let third = untitled;
         assert!(third.pages.iter().chain(&third.svg_pages).all(|p| Path::new(p).exists()));
         assert_eq!(third.svg_pages.len(), third.page_count);
         let svg = std::fs::read_to_string(&third.svg_pages[0]).unwrap();

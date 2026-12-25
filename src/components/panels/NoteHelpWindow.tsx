@@ -93,6 +93,11 @@ export function NoteHelpWindow() {
       en: "Reference a single cell as {@id[row,col]} (0-based). Selecting a cell in the Table panel shows the reference code ready to copy.",
       ja: "セル1つを {@ID[行,列]}（0始まり）で参照できます。Tableパネルでセルを選択すると、コピー用の参照コードが表示されます。",
     },
+    titleNode: { en: "Title and authors", ja: "タイトルと著者" },
+    titleNodeBody: {
+      en: "Connect a Title node to the Render node and import its data. The CHI / UIST templates use this; edit the title and authors in the Title node.",
+      ja: "Titleノードをレンダーノードに接続し、次のように読み込みます。CHI / UISTテンプレートはこの方式なので、タイトルと著者はTitleノードで編集します。",
+    },
     note: {
       en: "References resolve by node ID (the node's name) within the current layer, and are converted to real values in the render preview / PDF export.",
       ja: "参照は同じレイヤー内のノードID（ノード名）で解決され、レンダープレビュー / PDF出力時に実際の値へ変換されます。",
@@ -151,6 +156,11 @@ As shown in @fig:setup, ...`}</CodeBlock>
           <P>{t(T.tablesImport)}</P>
           <P>{t(T.tablesRef)}</P>
           <CodeBlock>{`{@table_1[0,1]}`}</CodeBlock>
+        </Section>
+
+        <Section title={t(T.titleNode)}>
+          <P>{t(T.titleNodeBody)}</P>
+          <CodeBlock>{`#import "title.typ": title, subtitle, authors`}</CodeBlock>
         </Section>
 
         <div style={footNoteStyle}>{t(T.note)}</div>

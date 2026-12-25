@@ -35,6 +35,13 @@ html, body, #root {
   -webkit-user-select: text;
 }
 
+/* Typst note editor: the textarea's own text is invisible (the highlighted
+   mirror below it shows through), so its selection must stay translucent. */
+textarea.typst-source::selection {
+  color: transparent;
+  background: rgba(59, 130, 246, 0.28);
+}
+
 /* Agent panel spinner */
 @keyframes agent-spin {
   to { transform: rotate(360deg); }
